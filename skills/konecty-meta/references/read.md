@@ -171,5 +171,8 @@ collection; referenced via `field.type: "composite"` + `field.document`.
 
 ## card
 
-`{Document}:card:{Name}` — compact view definitions for board/kanban modes, similar
-to views with a simplified layout.
+`_id` pattern: `{Document}:card:{Name}` — the template a record is drawn with in
+board/cards modes. Required: `_id`, `type: "card"`, `document`, `name`; optional
+`view`, `template` (Handlebars), `helpers` (JS source), `recordUserFields`,
+`namespace`; unknown keys are kept. Written with `meta_card_upsert` — full schema
+and the code guardrail in [card.md](card.md).

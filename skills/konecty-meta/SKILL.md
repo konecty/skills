@@ -1,6 +1,6 @@
 ---
 name: konecty-meta
-description: "All Konecty metadata operations through the Konecty admin MCP server: read/inspect MetaObjects, manage document schemas and fields, manage list/view/access/pivot metas, validate and generate hook code, manage Namespace config (SMTP/RabbitMQ/storage/MCP flags), validate metadata integrity, and sync metadata repo↔database. Use when: ler metadados, inspecionar esquema, gerenciar campos, adicionar campo, criar lista/view, configurar perfil de acesso, gerar hook, configurar Namespace/SMTP/fila RabbitMQ, habilitar MCP, validar integridade meta, sincronizar metas, remover módulo meta, read metadata, manage schema, add fields, manage list view access pivot, generate hook, configure namespace, enable MCP flags, validate metadata, sync metadata, remove meta module. Requires the konecty-admin MCP server connected and an admin user (admin: true). Do NOT use for data record ops (find/create/update/delete/upload) — use konecty-data; do NOT use for MCP server setup — use konecty-setup."
+description: "All Konecty metadata operations through the Konecty admin MCP server: read/inspect MetaObjects, manage document schemas and fields, manage list/view/card/access/pivot metas, validate and generate hook code, manage Namespace config (SMTP/RabbitMQ/storage/MCP flags), validate metadata integrity, and sync metadata repo↔database. Use when: ler metadados, inspecionar esquema, gerenciar campos, adicionar campo, criar lista/view/card, configurar perfil de acesso, gerar hook, configurar Namespace/SMTP/fila RabbitMQ, habilitar MCP, validar integridade meta, sincronizar metas, remover módulo meta, read metadata, manage schema, add fields, manage list view card access pivot, generate hook, configure namespace, enable MCP flags, validate metadata, sync metadata, remove meta module. Requires the konecty-admin MCP server connected and an admin user (admin: true). Do NOT use for data record ops (find/create/update/delete/upload) — use konecty-data; do NOT use for MCP server setup — use konecty-setup."
 ---
 
 # Konecty Meta
@@ -25,7 +25,7 @@ registering the `konecty-admin` server with a trusted client.
 Tools are called **without** any token argument — auth travels in the HTTP
 header, resolved by the MCP host. See [references/auth.md](references/auth.md).
 
-## Tool inventory (admin MCP — 13 tools)
+## Tool inventory (admin MCP — 14 tools)
 
 | Tool | Input | Purpose |
 |------|-------|---------|
@@ -33,6 +33,7 @@ header, resolved by the MCP host. See [references/auth.md](references/auth.md).
 | `meta_document_upsert` | `id`, `document` | Create/update a document schema |
 | `meta_list_upsert` | `id`, `list` | Create/update a list meta |
 | `meta_view_upsert` | `id`, `view` | Create/update a view (form) meta |
+| `meta_card_upsert` | `id`, `card` | Create/update a card meta (board/cards mode template) |
 | `meta_access_upsert` | `id`, `access` | Create/update an access profile |
 | `meta_pivot_upsert` | `id`, `pivot` | Create/update a pivot meta |
 | `meta_hook_validate` | `script` | Validate hook code **before** saving |
@@ -51,6 +52,7 @@ header, resolved by the MCP host. See [references/auth.md](references/auth.md).
 | Gerenciar documento, adicionar/remover campo, editar schema / manage document schema, add fields | [references/document.md](references/document.md) |
 | Gerenciar lista, adicionar coluna / manage list, columns | [references/list.md](references/list.md) |
 | Gerenciar formulário/view, visual groups / manage form view | [references/view.md](references/view.md) |
+| Card do board/kanban, template e helpers do cartão / board card, card template | [references/card.md](references/card.md) — **template/helpers run in the browser** |
 | Perfil de acesso, permissões, filtros de leitura / access profiles, permissions | [references/access.md](references/access.md) |
 | Relatório pivot, agregações / pivot reports | [references/pivot.md](references/pivot.md) |
 | Gerar/validar hook, scriptBeforeValidation, validationScript / hooks | [references/hook.md](references/hook.md) |
@@ -76,9 +78,12 @@ header, resolved by the MCP host. See [references/auth.md](references/auth.md).
    object is undeletable. Full-module removal order and aftercare:
    [references/remove.md](references/remove.md).
 5. **`_id` conventions**: `Contact` (document), `Contact:list:Default`,
-   `Contact:view:Default`, `Contact:access:Corretor`, `Contact:pivot:Default`,
+   `Contact:view:Default`, `Contact:card:Default`, `Contact:access:Corretor`,
+   `Contact:pivot:Default`,
    `Namespace` (singleton). The upsert `id` argument is this `_id`.
-6. After metadata changes, offer `meta_doctor_run` to check integrity.
-7. **Changing a field's `type` breaks its consumers' filters.** Before the upsert,
+6. **Card `template`/`helpers` are code** that runs in every viewer's browser:
+   write them only on explicit request, admin only ([card.md](references/card.md)).
+7. After metadata changes, offer `meta_doctor_run` to check integrity.
+8. **Changing a field's `type` breaks its consumers' filters.** Before the upsert,
    find who queries the field and migrate data first; to undo, roll back only
    that field — see [document.md](references/document.md#changing-a-fields-type).
