@@ -53,6 +53,7 @@ ADMIN_TOOLS = {
     "meta_document_upsert",
     "meta_list_upsert",
     "meta_view_upsert",
+    "meta_card_upsert",
     "meta_access_upsert",
     "meta_hook_validate",
     "meta_hook_upsert",

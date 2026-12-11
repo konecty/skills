@@ -2,8 +2,8 @@ name: konecty-skills-e2e
 
 # Isolated, disposable Konecty stack for the MCP-first skills e2e harness.
 # The Konecty image is BUILT FROM SOURCE out of the local git worktree at
-# e2e/.konecty-src (branch feat/oauth-admin-scope-trusted-clients — the
-# admin-OAuth feature, konecty/Konecty#453). `make e2e-src` creates/refreshes
+# e2e/.konecty-src (KONECTY_E2E_REF, default `main` — see the Makefile; the
+# ref must carry the MCP surface the skills document). `make e2e-src` creates/refreshes
 # the worktree and builds dist/ (the repo's Dockerfile copies a prebuilt dist).
 #
 #   make e2e-up      # build + boot + wait + MCP namespace bootstrap
@@ -67,7 +67,7 @@ services:
 
   konecty:
     build:
-      # Local Konecty worktree (feat/oauth-admin-scope-trusted-clients) with a
+      # Local Konecty worktree (KONECTY_E2E_REF, default main) with a
       # prebuilt dist/ — see `make e2e-src`. Uses the repo's own Dockerfile.
       context: .konecty-src
       dockerfile: Dockerfile
