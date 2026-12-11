@@ -1,0 +1,89 @@
+name: CI
+
+# PR to main: offline gates (lint, installer tests, plugin manifest validation) and
+# the version gate (a change to what the plugin ships must bump the version).
+# Push to main: tag + GitHub release vX.Y.Z when that version has no tag yet.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Lint, installer tests, plugin validate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: make lint
+        run: make lint
+      - name: make installer-test
+        run: make installer-test
+      - name: Version gate unit tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      # `claude plugin validate` is offline and needs no login. Pinned to the
+      # npm `stable` dist-tag at the time of writing; bump deliberately.
+      - name: Install Claude Code CLI
+        run: npm install --global @anthropic-ai/claude-code@2.1.332
+      - name: claude plugin validate .
+        run: claude plugin validate .
+
+  version-gate:
+    name: Version gate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Bump required when distributed files change; manifests agree
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 .github/scripts/version_gate.py check --base "origin/${BASE_REF}"
+
+  release:
+    name: Tag and release
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Create vX.Y.Z when the version has no tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          version="$(python3 .github/scripts/version_gate.py version)"
+          tag="v${version}"
+          if git rev-parse --quiet --verify "refs/tags/${tag}" >/dev/null; then
+            echo "${tag} already exists; nothing to release."
+            exit 0
+          fi
+          notes="$(python3 .github/scripts/version_gate.py notes "${version}")"
+          args=(--target "${SHA}" --title "${tag}" --generate-notes)
+          if [ -n "${notes}" ]; then
+            args+=(--notes-file "${notes}")
+          fi
+          gh release create "${tag}" "${args[@]}"
+          echo "Released ${tag} at ${SHA} (notes: ${notes:-generated only})" >> "${GITHUB_STEP_SUMMARY}"
