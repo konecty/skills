@@ -187,7 +187,7 @@ socket ci                                              # CI mode: fails if unhea
 
 - **User MCP (`konecty` → `<url>/mcp`)**: OAuth handled natively by Claude Code (DCR → authorize + PKCE → token in the browser). Tools are called **without** `authTokenId` — the token travels in the `Authorization` header. OAuth is the only documented path since 0.3.0 (the `session_*` tools were removed upstream, Konecty ADR-0020).
 - **Admin MCP (`konecty-admin` → `<url>/admin-mcp`)**: OAuth `admin` scope for trusted clients (provisioned via `OAUTH_CLIENTS_JSON`; konecty/Konecty#453). The OTP→Bearer interim path was removed in 0.3.0.
-- Namespace gates (deny-by-default): `mcpUserEnabled`, `mcpAdminEnabled`, `mcpRoleIds`, `mcpUserWriteEnabled` (read-only MCP unless true).
+- Namespace gates (deny-by-default): `mcpUserEnabled`, `mcpAdminEnabled` (or the unified `mcpEnabled`), `mcpRoleIds`, `mcpAdminUserIds` (MCP admin user allowlist — `meta_*` tools only for listed `admin: true` users with the `admin` scope; Konecty ADR-0021), `mcpUserWriteEnabled` (read-only MCP unless true).
 
 ### MCP tool surface (execution layer — lives in Konecty, not here)
 
