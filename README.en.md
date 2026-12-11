@@ -22,51 +22,10 @@ scripts, no `.env` editing.
 
 ---
 
-## Quick install
+## Install on Claude (recommended): plugin
 
-```bash
-uvx --from git+https://github.com/konecty/skills konecty-skills install
-```
-
-The installer asks for your company's Konecty URL, validates it (`https` + the
-`/.well-known/oauth-protected-resource` probe), registers the `konecty` MCP server
-(`<url>/mcp`, user scope in Claude Code), offers the admin path, and copies the 4
-skills. On first use, Claude Code opens the browser for the OAuth login — done:
-
-> "what open opportunities does client X have?"
-
-**Prerequisites:**
-
-- Python 3.9+ and `uv` (`pip install uv` or `brew install uv`)
-- A Konecty deployment with MCP enabled (see [Server requirements](#konecty-server-requirements))
-- Claude Code (without the `claude` CLI, the installer prints the exact `claude mcp add` commands for manual execution)
-
-### Installer commands
-
-| Command | What it does |
-|---------|--------------|
-| `install` | URL → validate → register the `konecty` MCP server → optional admin path (OTP → `konecty-admin` entry with Bearer header) → copy the 4 skills |
-| `configure` | Interim admin token only: OTP login → `~/.konecty/.env` + `konecty-admin` MCP entry |
-| `status` | Installed skills, engines, MCP registration, admin-token presence |
-| `update` | Re-fetch skills with SHA-256 protection (never overwrites local edits) |
-| `doctor` | URL reachable, well-known + audience match (`PLATFORM_MCP_RESOURCE_URL`), MCP servers registered, admin token validity |
-| `uninstall` | Remove the skills (`--purge` also removes credentials and MCP entries) |
-
-Re-running `install` is idempotent: existing `konecty*` entries are replaced
-(remove + add), never duplicated; pre-existing user files are never touched.
-
-### Conversational setup
-
-Prefer doing everything inside Claude Code? The **konecty-setup** skill covers the
-same flow conversationally: first setup, switching company/URL, re-authentication,
-and enablement troubleshooting ("set up konecty", "connect my CRM").
-
----
-
-## Install via plugin (no terminal)
-
-No `uv`, no terminal, no copying folders. Install the 4 skills straight from the Claude
-Code UI, in three steps:
+No `uv`, no terminal, no copying folders. The plugin **updates itself**: skill fixes
+reach everyone who installed it without anyone running a command.
 
 1. **Add the marketplace** — inside Claude Code, run:
 
@@ -82,14 +41,63 @@ Code UI, in three steps:
    namespace (`konecty-crm:konecty-data`, `konecty-crm:konecty-meta`,
    `konecty-crm:konecty-setup`, `konecty-crm:konecty-dev`).
 
+4. **Turn on auto-update** — in `/plugin`, **Marketplaces** tab, select `konecty` and
+   enable auto-update (Claude Code ships it off for third-party marketplaces). To update
+   right away: `/plugin marketplace update konecty`.
+
 **After installing, just tell Claude your Konecty URL** — for example _"set up konecty,
 my company is https://yourcompany.konecty.com"_. The **konecty-setup** skill does the
 rest: it registers your company's MCP server and opens the OAuth login in the browser.
 The plugin embeds **no** server URL — every customer has their own, so MCP registration
-is always conversational and per-company.
+is always conversational and per-company:
 
-> Prefer the terminal? The [quick `uvx` install](#quick-install) is still available and
-> performs the exact same MCP registration.
+> "what open opportunities does client X have?"
+
+**Prerequisites:** Claude Code and a Konecty deployment with MCP enabled (see
+[Server requirements](#konecty-server-requirements)).
+
+---
+
+## Cursor and other agents: the `uvx` installer
+
+For agents **without a plugin marketplace** — Cursor (`.cursor/skills`) and agents that
+read `.agents/skills` — use the installer. On Claude, prefer the plugin: the installer
+copies files and only updates when you run `update`.
+
+```bash
+uvx --from git+https://github.com/konecty/skills konecty-skills install --engine cursor
+```
+
+The installer asks for your company's Konecty URL, validates it (`https` + the
+`/.well-known/oauth-protected-resource` probe), registers the `konecty` MCP server
+(`<url>/mcp`; user scope in Claude Code), offers the admin path (OAuth), and copies the 4
+skills to each engine (`--engine claude|agents|cursor`, repeatable; auto-detected
+without the flag). On first use, the agent opens the browser for the OAuth login.
+
+**Prerequisites:**
+
+- Python 3.9+ and `uv` (`pip install uv` or `brew install uv`)
+- A Konecty deployment with MCP enabled (see [Server requirements](#konecty-server-requirements))
+
+### Installer commands
+
+| Command | What it does |
+|---------|--------------|
+| `install` | URL → validate → register the Konecty MCP servers → copy the 4 skills |
+| `configure` | Cache the Konecty URL in `~/.konecty/.env` for `status` and `doctor` |
+| `status` | Installed skills, MCP registration, and cached URL |
+| `update` | Re-fetch skills with SHA-256 protection (never overwrites local edits) |
+| `doctor` | URL reachable, well-known + audience match (`PLATFORM_MCP_RESOURCE_URL`), MCP registration |
+| `uninstall` | Remove the skills (`--purge` also removes credentials and MCP entries) |
+
+Re-running `install` is idempotent: existing `konecty*` entries are replaced
+(remove + add), never duplicated; pre-existing user files are never touched.
+
+### Conversational setup
+
+The **konecty-setup** skill covers the same flow conversationally: first setup,
+switching company/URL, re-authentication, and enablement troubleshooting
+("set up konecty", "connect my CRM").
 
 ---
 
