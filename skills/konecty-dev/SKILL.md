@@ -55,3 +55,4 @@ SDK (Java, Go, PHP, …) and the documented fallback when an SDK lacks a feature
 - Examples are pinned to tested SDK versions (Python `2.0.3`, Node/TS `1.0.0`); each SDK doc links
   upstream for the full surface.
 - To version, validate, and apply a hook (not just write it), use `konecty-meta`.
+- CI rehearsal: this line exists only to exercise the version gate (reverted).
