@@ -214,7 +214,9 @@ def test_meta_card_upsert_rejects_card_without_document(admin_mcp):
 
 
 def test_meta_hook_validate_then_upsert(admin_mcp):
-    good_script = 'if (!data.title) { errors.push("title is required"); }'
+    # scriptBeforeValidation / validationScript need an explicit `return` on main
+    # (hook.md: `var ret = {}` … `return ret;`)
+    good_script = 'var ret = {}; if (!data.title) { ret.title = "untitled"; } return ret;'
     validation = admin_mcp.call("meta_hook_validate", {"script": good_script}).structured
     assert validation["validation"]["valid"] is True
 

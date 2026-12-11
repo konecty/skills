@@ -26,6 +26,7 @@ Known upstream deviations pinned here (reported with konecty/Konecty#453 rollup)
 
 from __future__ import annotations
 
+import base64
 import time
 
 import pytest
@@ -176,6 +177,8 @@ def test_fetch_first_update_with_updated_at(user_mcp, seed_contacts):
             "document": "Contact",
             "ids": [{"_id": fresh["_id"], "_updatedAt": fresh["_updatedAt"]}],
             "data": {"status": "client"},
+            # main projects the echo to _id by default (Hub #4996); ask for values
+            "returnRecords": "full",
         },
     ).structured["records"][0]
     assert updated["status"] == "client"
@@ -282,6 +285,13 @@ def _post_multipart(url: str, field_name: str, file_name: str, payload: bytes, c
         return error.code, error.read()
 
 
+# 1x1 transparent PNG: Contact.picture only accepts jpg/jpeg/png on Konecty main
+# (the upload endpoint enforces the field's extension allowlist).
+_PNG_1X1 = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+)
+
+
 def test_file_upload_download_delete(user_mcp, seed_contacts):
     import json
 
@@ -291,25 +301,25 @@ def test_file_upload_download_delete(user_mcp, seed_contacts):
     # over plain HTTP multipart, never through the MCP.
     upload = user_mcp.call(
         "file_upload",
-        {"document": "Contact", "recordId": record_id, "fieldName": "picture", "fileName": "e2e.txt"},
+        {"document": "Contact", "recordId": record_id, "fieldName": "picture", "fileName": "e2e.png"},
     ).structured
     assert upload["method"] == "POST"
     assert "upload-by-token/" in upload["uploadUrl"]
 
-    status, raw = _post_multipart(upload["uploadUrl"], "file", "local-name.txt", b"e2e!", "text/plain")
+    status, raw = _post_multipart(upload["uploadUrl"], "file", "local-name.png", _PNG_1X1, "image/png")
     assert status == 200, raw
     uploaded = json.loads(raw)
-    assert uploaded["success"] is True
+    assert uploaded["success"] is True, raw
 
     # Single-use: reusing the URL must fail with 410 Gone.
-    reuse_status, _ = _post_multipart(upload["uploadUrl"], "file", "local-name.txt", b"e2e!", "text/plain")
+    reuse_status, _ = _post_multipart(upload["uploadUrl"], "file", "local-name.png", _PNG_1X1, "image/png")
     assert reuse_status == 410
 
     fresh = user_mcp.call(
         "records_find_by_id", {"document": "Contact", "recordId": record_id}
     ).structured["record"]
     names = [f["name"] for f in fresh.get("picture") or []]
-    assert "e2e.txt" in names, "file must be attached to the record under the tool fileName"
+    assert "e2e.png" in names, "file must be attached to the record under the tool fileName"
 
     stored_name = (fresh.get("picture") or [])[0]["key"].rsplit("/", 1)[-1]
     download = user_mcp.call(
@@ -333,7 +343,7 @@ def test_file_upload_download_delete(user_mcp, seed_contacts):
         "records_find_by_id", {"document": "Contact", "recordId": record_id}
     ).structured["record"]
     names = [f["name"] for f in fresh.get("picture") or []]
-    assert "e2e.txt" not in names, "file must be removed from the record"
+    assert "e2e.png" not in names, "file must be removed from the record"
 
 
 # ── delete.md ──────────────────────────────────────────────────────────────

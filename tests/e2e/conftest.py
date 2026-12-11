@@ -76,14 +76,22 @@ def mongo_eval_json(js: str):
 
 
 @pytest.fixture(scope="session")
-def admin_token() -> str:
-    """First-party admin authTokenId (password recovered from container logs)."""
+def admin_password() -> str:
+    """First-boot admin password, recovered from the container logs."""
     import konecty_admin_token as kat  # noqa: PLC0415
 
     password = kat.password_from_logs(E2E_CONTAINER)
     if password is None:
         pytest.skip("admin password not found in container logs")
-    token = kat.login(E2E_URL, "admin", password)
+    return password
+
+
+@pytest.fixture(scope="session")
+def admin_token(admin_password: str) -> str:
+    """First-party admin authTokenId (password recovered from container logs)."""
+    import konecty_admin_token as kat  # noqa: PLC0415
+
+    token = kat.login(E2E_URL, "admin", admin_password)
     assert token, "admin login returned no token"
     return token
 

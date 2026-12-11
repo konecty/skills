@@ -6,8 +6,14 @@ Black-box mirror of the Konecty PR #453 integration matrix:
 2. Trusted client (e2e-admin, OAUTH_CLIENTS_JSON) + admin user: consent offers
    `admin` (unchecked ⇒ opt-in via effective_scope) → token carries admin →
    /admin-mcp accepts. Approving WITHOUT selecting admin never grants it.
-3. Untrusted client requesting `admin` → invalid_scope at authorize
-   (DCR/normal clients don't have admin in allowedScopes).
+3. Client without `admin` in allowedScopes requesting `admin` (Konecty
+   ADR-0021): authorize no longer rejects it — `admin` is offered per user at
+   consent, only to an admin in `Namespace.mcpAdminUserIds`; a user outside the
+   allowlist never sees it.
+
+Granting `admin` requires a fresh step-up proof (ADR-0021): the suite runs the
+password method of POST /oauth/authorize/step-up/{start,verify} before the
+decision.
 
 The consent SPA is external; the suite drives its HTTP contract directly:
 GET /oauth/authorization-requests/:id + POST /oauth/authorize/decision with a
@@ -20,13 +26,14 @@ import base64
 import hashlib
 import json
 import secrets
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 import pytest
 
-from conftest import E2E_URL, requires_stack
+from conftest import E2E_URL, mongo_eval, mongo_eval_json, requires_stack
 from mcp_client import McpClient, McpHttpError
 
 pytestmark = requires_stack
@@ -105,13 +112,9 @@ def _consent(admin_token: str, request_id: str) -> dict:
     return json.loads(body)
 
 
-def _decide(admin_token: str, request_id: str, effective_scope: str | None) -> str:
-    """POST decision approve; returns the authorization code."""
-    payload: dict = {"authorization_request_id": request_id, "decision": "approve"}
-    if effective_scope is not None:
-        payload["effective_scope"] = effective_scope
-    status, _, body = _request(
-        f"{E2E_URL}/oauth/authorize/decision",
+def _post_json(url: str, admin_token: str, payload: dict):
+    return _request(
+        url,
         method="POST",
         data=json.dumps(payload).encode(),
         headers={
@@ -120,6 +123,39 @@ def _decide(admin_token: str, request_id: str, effective_scope: str | None) -> s
             "Accept": "application/json",
         },
     )
+
+
+def _step_up_with_password(admin_token: str, admin_password: str, request_id: str) -> None:
+    """ADR-0021 step-up: start a password challenge, then prove it."""
+    status, _, body = _post_json(
+        f"{E2E_URL}/oauth/authorize/step-up/start",
+        admin_token,
+        {"authorization_request_id": request_id, "method": "password"},
+    )
+    assert status == 200, f"step-up start failed: {status} {body[:300]}"
+    started = json.loads(body)
+    assert "password" in started["methods"]
+    status, _, body = _post_json(
+        f"{E2E_URL}/oauth/authorize/step-up/verify",
+        admin_token,
+        {
+            "authorization_request_id": request_id,
+            "challenge_id": started["challengeId"],
+            "method": "password",
+            # login converges the stored hash to bcrypt(sha256(password)), so the
+            # proof travels in the canonical client-side SHA-256 form
+            "password_SHA256": hashlib.sha256(admin_password.encode()).hexdigest(),
+        },
+    )
+    assert status == 200, f"step-up verify failed: {status} {body[:300]}"
+
+
+def _decide(admin_token: str, request_id: str, effective_scope: str | None) -> str:
+    """POST decision approve; returns the authorization code."""
+    payload: dict = {"authorization_request_id": request_id, "decision": "approve"}
+    if effective_scope is not None:
+        payload["effective_scope"] = effective_scope
+    status, _, body = _post_json(f"{E2E_URL}/oauth/authorize/decision", admin_token, payload)
     assert status == 200, f"decision failed: {status} {body[:300]}"
     redirect_url = json.loads(body)["redirectUrl"]
     params = urllib.parse.parse_qs(urllib.parse.urlparse(redirect_url).query)
@@ -197,7 +233,7 @@ def test_dcr_client_full_oauth_flow_reaches_user_mcp(admin_token):
 # ── scenario 2: trusted client + admin user → /admin-mcp (MCPF-17) ────────
 
 
-def test_trusted_client_admin_consent_grants_admin_mcp(admin_token):
+def test_trusted_client_admin_consent_grants_admin_mcp(admin_token, admin_password):
     verifier, challenge = _pkce_pair()
     status, headers, _ = _authorize(TRUSTED_CLIENT_ID, TRUSTED_REDIRECT, "read write admin", challenge)
     assert status in (302, 303)
@@ -206,6 +242,15 @@ def test_trusted_client_admin_consent_grants_admin_mcp(admin_token):
     consent = _consent(admin_token, request_id)
     assert "admin" in consent["availableScopes"], "trusted client + admin user must be offered admin"
 
+    # selecting admin without a fresh credential proof is refused (ADR-0021)
+    status, _, body = _post_json(
+        f"{E2E_URL}/oauth/authorize/decision",
+        admin_token,
+        {"authorization_request_id": request_id, "decision": "approve", "effective_scope": "read write admin"},
+    )
+    assert status == 403 and "step_up_required" in body, f"expected step_up_required, got {status}: {body[:200]}"
+
+    _step_up_with_password(admin_token, admin_password, request_id)
     code = _decide(admin_token, request_id, effective_scope="read write admin")
     tokens = _token(TRUSTED_CLIENT_ID, TRUSTED_REDIRECT, code, verifier)
     assert "admin" in tokens["scope"]
@@ -228,17 +273,41 @@ def test_trusted_client_approve_without_selecting_admin_never_grants_it(admin_to
     assert excinfo.value.status in (401, 403)
 
 
-# ── scenario 3: untrusted client requesting admin → invalid_scope ─────────
+# ── scenario 3: client without admin in allowedScopes (ADR-0021) ─────────
 
 
-def test_untrusted_client_requesting_admin_gets_invalid_scope():
+def test_admin_scope_offered_only_to_allowlisted_admin_user(admin_token):
+    """`admin` is decided per user at consent, never by the client registration."""
     verifier, challenge = _pkce_pair()
     status, headers, body = _authorize(NORMAL_CLIENT_ID, NORMAL_REDIRECT, "read admin", challenge)
-    # admin ∉ allowedScopes for normal clients → invalid_scope, delivered as an
-    # OAuth error redirect to the (valid) redirect_uri
-    assert status in (302, 303), f"expected error redirect, got {status}: {body[:200]}"
-    params = urllib.parse.parse_qs(urllib.parse.urlparse(_location(headers)).query)
-    assert params["error"] == ["invalid_scope"]
+    assert status in (302, 303), f"authorize did not redirect: {status} {body[:200]}"
+    location = _location(headers)
+    assert "error=" not in location, f"admin request must reach consent, got {location}"
+    request_id = _authorization_request_id(location)
+
+    # bootstrap puts the e2e admin in Namespace.mcpAdminUserIds
+    consent = _consent(admin_token, request_id)
+    assert "admin" in consent["availableScopes"], "allowlisted admin must be offered admin"
+
+    allowlist = mongo_eval_json(
+        'print(JSON.stringify(db.getCollection("MetaObjects").findOne({type:"namespace"}).mcpAdminUserIds))'
+    )
+    _set_allowlist([])
+    try:
+        status, headers, _ = _authorize(NORMAL_CLIENT_ID, NORMAL_REDIRECT, "read admin", challenge)
+        request_id = _authorization_request_id(_location(headers))
+        consent = _consent(admin_token, request_id)
+        assert "admin" not in consent["availableScopes"], "admin outside the allowlist must never see admin"
+    finally:
+        _set_allowlist(allowlist)
+
+
+def _set_allowlist(user_ids: list) -> None:
+    mongo_eval(
+        'db.getCollection("MetaObjects").updateOne({type:"namespace"},'
+        f"{{$set:{{mcpAdminUserIds:{json.dumps(user_ids)}}}}})"
+    )
+    time.sleep(3)  # MetaObjects change-stream rebuild debounce (~1s)
 
 
 def test_pkce_plain_method_rejected():
