@@ -185,17 +185,16 @@ socket ci                                              # CI mode: fails if unhea
 
 ### Auth model (MCP-first)
 
-- **User MCP (`konecty` → `<url>/mcp`)**: OAuth handled natively by Claude Code (DCR → authorize + PKCE → token in the browser). Tools are called **without** `authTokenId` — the token travels in the `Authorization` header. Fallback: OTP via the `session_*` tools + per-tool `authTokenId` argument.
-- **Admin MCP (`konecty-admin` → `<url>/admin-mcp`), interim**: admin OTP login → `authTokenId` registered as an `Authorization: Bearer` header on the MCP entry. `~/.konecty/.env` now stores **only** this interim admin token (written by the installer's `configure`).
-- **Admin MCP, target**: OAuth `admin` scope for trusted clients (provisioned via `OAUTH_CLIENTS_JSON`; konecty/Konecty#453). Switching is a re-registration only.
+- **User MCP (`konecty` → `<url>/mcp`)**: OAuth handled natively by Claude Code (DCR → authorize + PKCE → token in the browser). Tools are called **without** `authTokenId` — the token travels in the `Authorization` header. OAuth is the only documented path since 0.3.0 (the `session_*` tools were removed upstream, Konecty ADR-0020).
+- **Admin MCP (`konecty-admin` → `<url>/admin-mcp`)**: OAuth `admin` scope for trusted clients (provisioned via `OAUTH_CLIENTS_JSON`; konecty/Konecty#453). The OTP→Bearer interim path was removed in 0.3.0.
 - Namespace gates (deny-by-default): `mcpUserEnabled`, `mcpAdminEnabled`, `mcpRoleIds`, `mcpUserWriteEnabled` (read-only MCP unless true).
 
 ### MCP tool surface (execution layer — lives in Konecty, not here)
 
 | Server | Tools | Who guides |
 |--------|-------|------------|
-| `/mcp` (user) | `session_*`, `modules_*`, `field_*`, `filter_build`, `records_*`, `query_*`, `file_*`, `render_*` | konecty-data |
-| `/admin-mcp` (admin) | `meta_read`, `meta_{document,list,view,access,pivot}_upsert`, `meta_hook_validate/upsert`, `meta_namespace_update`, `meta_doctor_run`, `meta_sync_plan/apply` | konecty-meta |
+| `/mcp` (user) | `modules_*`, `field_*`, `filter_build`, `records_*`, `query_*`, `file_*`, `render_*` | konecty-data |
+| `/admin-mcp` (admin, 14 tools) | `meta_read`, `meta_{document,list,view,card,access,pivot}_upsert`, `meta_hook_validate/upsert`, `meta_delete`, `meta_namespace_update`, `meta_doctor_run`, `meta_sync_plan/apply` | konecty-meta |
 
 The consumer contract is `../Konecty/docs/en/mcp.md` — skills condense it, never contradict it.
 
@@ -211,10 +210,10 @@ konecty-data   ← CRM data conversations over the user MCP:
                    auth + error mapping (references/auth.md, errors.md)
 
 konecty-meta   ← metadata administration over the admin MCP:
-                   read, document/list/view/access/pivot upserts (FULL-REPLACE —
+                   read, document/list/view/card/access/pivot upserts (FULL-REPLACE —
                    always read-modify-write), hook (validate BEFORE upsert),
                    namespace (incl. MCP flags), doctor, sync (plan → apply),
-                   remove (documented MCP gap — manual path only)
+                   remove (meta_delete: dry-run → confirm, trash)
 
 konecty-setup  ← conversational setup: URL validate, claude mcp add/remove
                    templates, OAuth walkthrough, admin OTP path, troubleshooting
