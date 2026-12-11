@@ -12,16 +12,19 @@ with which payload shape, and which guardrails to respect. It ships no scripts a
 makes no HTTP calls.
 
 > **Requires the `konecty-admin` MCP server connected** (Konecty admin MCP at
-> `<company-url>/admin-mcp`) and a user with `admin: true`. If the `meta_*` tools are
-> not available, stop and guide the user through the **konecty-setup** skill.
+> `<company-url>/admin-mcp`) and a user with `admin: true` whose `_id` is in the
+> namespace `mcpAdminUserIds` allowlist. If the `meta_*` tools are not available,
+> stop and guide the user through the **konecty-setup** skill.
 
 ## Authentication
 
-**OAuth via a trusted client only** (ADR-0011): Konecty grants the `admin` OAuth
-scope at consent to clients provisioned server-side with `OAUTH_CLIENTS_JSON`
-(e.g. `claude-code-admin`) — only for users with `admin: true`, shown unchecked
-with a risk warning that must be explicitly selected. See **konecty-setup** for
-registering the `konecty-admin` server with a trusted client.
+**OAuth with the `admin` scope.** The `meta_*` tools exist only for a token that
+carries `admin`, issued to a user with `admin: true` listed in `mcpAdminUserIds`
+(Konecty ADR-0021, deny-by-default — see [namespace.md](references/namespace.md)).
+Consent shows `admin` unchecked with a risk warning; selecting it requires a
+step-up (fresh password/OTP/passkey). Servers without the allowlist still offer
+`admin` only to trusted clients from `OAUTH_CLIENTS_JSON` (ADR-0011). See
+**konecty-setup** for registering the `konecty-admin` server.
 
 Tools are called **without** any token argument — auth travels in the HTTP
 header, resolved by the MCP host. See [references/auth.md](references/auth.md).

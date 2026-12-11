@@ -26,6 +26,8 @@ konecty-setup's troubleshooting:
 | `mcpUserEnabled` | boolean | Off ⇒ `/mcp` returns service unavailable (503) |
 | `mcpAdminEnabled` | boolean | Off ⇒ `/admin-mcp` returns service unavailable (503) |
 | `mcpRoleIds` | string[] | Role `_id`s allowed on the user MCP. **Deny-by-default**: empty/absent ⇒ nobody has access (403 `mcp_access_denied`). Applies to every user-MCP caller — cannot be bypassed per session |
+| `mcpAdminUserIds` | string[] | **MCP admin user allowlist** (Konecty ADR-0021): user `_id`s allowed to use the `meta_*` tools. **Deny-by-default**: empty/absent ⇒ the meta tools are not even registered (`tools/list` omits them; calls fail "tool not found"). An id only works for a user with `admin: true`; `meta_doctor_run` flags inert entries. Also decides whether OAuth consent offers the `admin` scope |
+| `mcpEnabled` | boolean | Unified MCP flag. When **set**, it overrides `mcpUserEnabled`/`mcpAdminEnabled` for every MCP surface; when absent, the legacy per-endpoint flags apply |
 | `mcpUserWriteEnabled` | boolean | Absent/`false` ⇒ **read-only**: `write` scope stripped from every user-MCP caller; write/destructive tools rejected with `insufficient_scope`. `true` ⇒ editing enabled |
 
 Example — enable writes over the user MCP:
@@ -41,7 +43,13 @@ Example — allowlist roles:
 ```
 
 The Admin MCP (`meta_*`) is not affected by `mcpUserWriteEnabled`; it has its own
-gate (`admin` flag + `admin` scope).
+gate chain: role in `mcpRoleIds` ∧ user `_id` in `mcpAdminUserIds` ∧ `admin: true`
+∧ `admin` scope on the token (first-party sessions count as full scope).
+
+Editing `mcpAdminUserIds` hands out metadata-admin power: confirm each id with the
+user before patching, and remember a patch that drops your own id removes the
+`meta_*` tools from your next request. The first entry (day zero) is seeded outside
+the MCP — REST `POST /api/document` or a metadata-repo sync.
 
 ---
 
@@ -65,7 +73,7 @@ Singleton in `MetaObjects`: `_id: "Namespace"`, `type: "namespace"`.
 | `dateFormat`                  | string                                | Date format (Luxon)                                        |
 | `otpConfig`                   | OtpConfig                             | OTP delivery for the Konecty **UI login** (expiration, WhatsApp, email template) — unrelated to MCP auth, which is OAuth-only |
 | `addressSource`               | `"DNE"` or `"Google"`                 | Address lookup provider                                    |
-| `mcpUserEnabled` / `mcpAdminEnabled` / `mcpRoleIds` / `mcpUserWriteEnabled` | see above | MCP gates |
+| `mcpUserEnabled` / `mcpAdminEnabled` / `mcpEnabled` / `mcpRoleIds` / `mcpAdminUserIds` / `mcpUserWriteEnabled` | see above | MCP gates |
 | `RocketChat` / `konfront` / `coldcall` / `facebookApp` / `googleApp` / `flows` | object | Integrations |
 
 ## emailServers
