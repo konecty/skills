@@ -19,6 +19,7 @@ first-party ``authTokenId`` sessions and OAuth access tokens). The per-tool
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -62,6 +63,17 @@ class ToolResult:
     raw: dict = field(repr=False, default_factory=dict)
 
 
+_RATE_LIMIT_RETRIES = 2
+_RATE_LIMIT_MAX_WAIT = 65.0
+
+
+def _retry_after_seconds(value: str | None) -> float:
+    try:
+        return min(max(float(value or 1), 1.0), _RATE_LIMIT_MAX_WAIT)
+    except ValueError:
+        return _RATE_LIMIT_MAX_WAIT
+
+
 def _parse_sse(body: str) -> dict:
     """Extract the JSON-RPC message from an SSE body (single ``message`` event)."""
     for line in body.splitlines():
@@ -88,13 +100,20 @@ class McpClient:
         }
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
-        req = urllib.request.Request(self.url, data=data, headers=headers, method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                body = resp.read().decode("utf-8")
-                content_type = resp.headers.get("Content-Type", "")
-        except urllib.error.HTTPError as exc:
-            raise McpHttpError(exc.code, exc.read().decode("utf-8", "replace"), dict(exc.headers)) from exc
+        for attempt in range(_RATE_LIMIT_RETRIES + 1):
+            req = urllib.request.Request(self.url, data=data, headers=headers, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    body = resp.read().decode("utf-8")
+                    content_type = resp.headers.get("Content-Type", "")
+                break
+            except urllib.error.HTTPError as exc:
+                # /admin-mcp allows 30 req/min per token; a full suite run crosses
+                # it. Honour Retry-After instead of failing on the server's limit.
+                if exc.code == 429 and attempt < _RATE_LIMIT_RETRIES:
+                    time.sleep(_retry_after_seconds(exc.headers.get("Retry-After")))
+                    continue
+                raise McpHttpError(exc.code, exc.read().decode("utf-8", "replace"), dict(exc.headers)) from exc
 
         if "text/event-stream" in content_type:
             return _parse_sse(body)

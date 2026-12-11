@@ -11,6 +11,15 @@ so the harness must enable the flags before any suite runs:
 - ``mcpRoleIds: [<admin role _id>]`` — read live from the seeded admin user
 - ``mcpUserWriteEnabled: true`` — write tools allowed (suites toggle it off in
   a dedicated read-only-mode case and restore it)
+- ``mcpAdminUserIds: [<admin _id>]`` — MCP admin user allowlist (ADR-0021,
+  deny-by-default): without it the ``meta_*`` tools are not registered at all
+- ``storage: {type: 'fs', directory: '/tmp/konecty-e2e-uploads'}`` — the FS
+  storage default (``/data/uploads``) is not writable by the image's non-root
+  ``konecty`` user, so file uploads would fail with EACCES
+
+``mcpEnabled`` (the unified flag) is deliberately left unset: when set it
+overrides ``mcpUserEnabled``/``mcpAdminEnabled``, and the suites exercise the
+per-endpoint flags the skills document.
 
 The update goes straight into mongo via ``docker exec <mongo> mongosh``;
 Konecty watches ``MetaObjects`` with a change stream and rebuilds references
@@ -42,11 +51,13 @@ if (!admin || !admin.role || !admin.role._id) {
             mcpAdminEnabled: true,
             mcpRoleIds: [admin.role._id],
             mcpUserWriteEnabled: true,
+            mcpAdminUserIds: [admin._id],
+            storage: { type: 'fs', directory: '/tmp/konecty-e2e-uploads' },
         } }
     );
     const ns = db.getCollection('MetaObjects').findOne(
         { type: 'namespace' },
-        { mcpUserEnabled: 1, mcpAdminEnabled: 1, mcpRoleIds: 1, mcpUserWriteEnabled: 1 }
+        { mcpUserEnabled: 1, mcpAdminEnabled: 1, mcpRoleIds: 1, mcpUserWriteEnabled: 1, mcpAdminUserIds: 1, storage: 1 }
     );
     print(JSON.stringify({ matched: res.matchedCount, adminRoleId: admin.role._id, namespace: ns }));
 }
@@ -90,7 +101,7 @@ def main() -> None:
         sys.exit(f"namespace document not found in MetaObjects: {payload}")
 
     ns = payload["namespace"]
-    flags = {k: ns.get(k) for k in ("mcpUserEnabled", "mcpAdminEnabled", "mcpRoleIds", "mcpUserWriteEnabled")}
+    flags = {k: ns.get(k) for k in ("mcpUserEnabled", "mcpAdminEnabled", "mcpRoleIds", "mcpUserWriteEnabled", "mcpAdminUserIds", "storage")}
     print(f"MCP namespace flags set: {json.dumps(flags)}")
     # give the MetaObjects change-stream debounce (~1s) time to rebuild
     time.sleep(3)

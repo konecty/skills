@@ -30,7 +30,10 @@ from the current definition (metadata repo, previous read, or user-provided — 
 - `filter`: KonFilter; list filters may use an object-map of conditions with UI
   extras (`editable`, `style`, `sort`).
 - `refreshRate` / `rowsPerPage`: `{ "options": [...], "default": N }`.
-- Optional: `view` (form opened on click), `loadDataAtOpen`, `calendars`, `boards`.
+- Optional: `view` (form opened on click), `loadDataAtOpen`, `calendars`, `boards`,
+  `defaultMode` — the mode the list opens in and, for a board, the column field:
+  `{ "listMode": "table" | "board" | "cards" | "map" | "calendar", "groupBy": "<field>" }`.
+  Records on a board are drawn with the document's card meta ([card.md](card.md)).
 
 ## Typical edits
 

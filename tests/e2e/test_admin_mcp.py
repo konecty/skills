@@ -4,6 +4,8 @@ Flows covered (skills/konecty-meta references):
 - read.md      : meta_read (document-type metas)
 - document.md  : meta_document_upsert (full-replace, read-modify-write)
 - list.md / view.md / access.md / pivot.md : the respective meta_*_upsert
+- card.md      : meta_card_upsert (full replace, read back via meta_read,
+                 idempotent re-send, schema rejection)
 - hook.md      : meta_hook_validate (valid + rejected) → meta_hook_upsert
 - namespace.md : meta_namespace_update patch semantics
 - doctor.md    : meta_doctor_run
@@ -156,11 +158,65 @@ def test_meta_child_upserts(admin_mcp):
     assert {f"{DOC_ID}:list:Default", f"{DOC_ID}:view:Default", f"{DOC_ID}:access:Default", f"{DOC_ID}:pivot:Default"} <= set(stored_ids)
 
 
+# ── card.md ────────────────────────────────────────────────────────────────
+
+
+CARD_ID = f"{DOC_ID}:card:Default"
+
+
+def _card_meta() -> dict:
+    return {
+        "_id": CARD_ID,
+        "type": "card",
+        "document": DOC_ID,
+        "name": "Default",
+        "view": "Default",
+        "recordUserFields": ["_user"],
+        "template": "<div class='grow'>{{getTitle this}}</div>",
+        "helpers": {"getTitle": "function(record) { return record == null ? '' : record.title; }"},
+    }
+
+
+def test_meta_card_upsert_full_replace_cycle(admin_mcp):
+    card = _card_meta()
+    created = admin_mcp.call("meta_card_upsert", {"id": CARD_ID, "card": card}).structured["result"]
+    assert created["versioned"] is True
+
+    stored = admin_mcp.call("meta_read", {"name": CARD_ID}).structured["meta"]
+    assert stored["type"] == "card"
+    assert stored["template"] == card["template"]
+    assert stored["helpers"] == card["helpers"]
+
+    # identical re-send is a no-op: no write, no new history version
+    again = admin_mcp.call("meta_card_upsert", {"id": CARD_ID, "card": card}).structured["result"]
+    assert again["modifiedCount"] == 0
+    assert again["versioned"] is False
+
+    # full replace: omitting helpers removes them
+    without_helpers = {k: v for k, v in card.items() if k != "helpers"}
+    admin_mcp.call("meta_card_upsert", {"id": CARD_ID, "card": without_helpers})
+    reread = admin_mcp.call("meta_read", {"name": CARD_ID}).structured["meta"]
+    assert "helpers" not in reread
+    assert reread["template"] == card["template"]
+
+
+def test_meta_card_upsert_rejects_card_without_document(admin_mcp):
+    bad = {k: v for k, v in _card_meta().items() if k != "document"}
+    bad["_id"] = f"{DOC_ID}:card:Broken"
+    result = admin_mcp.call("meta_card_upsert", {"id": bad["_id"], "card": bad}, expect_error=True)
+    assert result.is_error
+    assert "document" in result.text
+    found = mongo_eval(f'print(db.getCollection("MetaObjects").countDocuments({{_id:"{bad["_id"]}"}}))')
+    assert found.strip().splitlines()[-1] == "0"
+
+
 # ── hook.md: validate before upsert ───────────────────────────────────────
 
 
 def test_meta_hook_validate_then_upsert(admin_mcp):
-    good_script = 'if (!data.title) { errors.push("title is required"); }'
+    # scriptBeforeValidation / validationScript need an explicit `return` on main
+    # (hook.md: `var ret = {}` … `return ret;`)
+    good_script = 'var ret = {}; if (!data.title) { ret.title = "untitled"; } return ret;'
     validation = admin_mcp.call("meta_hook_validate", {"script": good_script}).structured
     assert validation["validation"]["valid"] is True
 

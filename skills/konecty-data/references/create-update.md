@@ -91,7 +91,15 @@ If you only have a human reference (code, name), locate the record first with
 
 ### 2. `records_update`
 
-Input: `document`, `ids` (array of `{ _id, _updatedAt }`), `data`. Output: `records`.
+Input: `document`, `ids` (array of `{ _id, _updatedAt }`), `data`; optional
+`returnRecords` (`none` | `ids` | `full`, default `ids`) and `fields`
+(comma-separated, implies `full`). Output: `records`.
+
+- By default each echoed record carries **only `_id`** — a batch echo of full
+  documents overruns the tool-result limit. Ask for `returnRecords: "full"` (or
+  `fields: "status,_updatedAt"`) only when you need the values back.
+- The echo is not proof of the write: a record the update moves out of your read
+  filter is written and absent from the echo. Confirm with `records_find_by_id`.
 
 ```json
 {
