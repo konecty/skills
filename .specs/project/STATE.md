@@ -89,6 +89,13 @@ Probed live against a fresh `konecty/konecty` stack on alt ports (:3200).
   - Net: real e2e where the image agrees, full coverage everywhere, honest separation, clean path to fully-live next round.
 - **D10. `uv` runs the suite** (`uv run --with pytest --with coverage pytest ...`) — system pip is PEP-668 externally-managed; `uv` matches the company-brain reference and needs no global installs.
 
+### 2026-12-11 — CI: version gate + automatic release
+
+- **Finding.** #15 changed `konecty-meta` on `main` without a version bump; Claude Code only refreshes an installed plugin when the version changes, so the fix never reached installed clients.
+- **D11. Version gate on every PR to `main`** (`.github/scripts/version_gate.py`): the five version sources must agree, and a change under `skills/`, `.claude-plugin/` or `installer/src/` requires a version greater than `main`'s. Other paths (tests, e2e, docs, `.specs`, workflows) need no bump.
+- **D12. Release on merge**: a push to `main` whose version has no `vX.Y.Z` tag creates tag + GitHub release (changelog entry `*_release-X.Y.Z*.md` as notes). Only `GITHUB_TOKEN`. Marketplace publishing (`make publish`) stays manual.
+- **D13. `claude plugin validate .` runs in CI** from the npm CLI (pinned), offline and without login — verified locally with an empty `HOME`, and that it exits 1 on a broken manifest.
+
 ## Deferred ideas
 
 - **Full-module deletion MCP tool** in Konecty (today `konecty-meta` remove.md documents the gap + manual path) — gaps-go-upstream.
